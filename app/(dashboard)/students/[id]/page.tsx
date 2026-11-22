@@ -57,19 +57,24 @@ export default async function StudentProfilePage({
 
   const typedHistory: HistoryRow[] = history;
 
-  // The timeline shows EVERYTHING (including debriefs awaiting their
-  // Learning Circle lead, dimmed — the volunteer who filed one needs to see
-  // it exists). Everything that reasons about the student's actual state —
-  // roadmap position, weak areas, the journey chart — reads only the
-  // VERIFIED subset, because an unverified debrief is not yet a recorded
-  // fact about this student and must not steer what gets taught next.
+  // The timeline shows EVERYTHING (including debriefs awaiting their Learning Circle lead, dimmed —
+  // the volunteer who filed one needs to see it exists). Two subsets are derived from it:
+  //   - countingHistory (everything except rejected, defined below): drives the roadmap position,
+  //     weak areas and Tsareena context — the same rule the progress API and Cover a Student use,
+  //     so a pending debrief counts provisionally and a rejected one stops counting.
+  //   - recordedHistory (verified only): the journey chart and homework, which present settled facts.
   //
-  // For a program with no Learning Circles this is the same array: every
-  // debrief verifies on insert (and migration 008 backfilled all history).
+  // For a program with no Learning Circles the two are the same: every debrief verifies on insert.
   const recordedHistory: HistoryRow[] = typedHistory.filter(
     (p) => p.verification_status === "verified"
   );
   const pendingCount = typedHistory.filter((p) => p.verification_status === "pending").length;
+
+  // Continuity (roadmap position, weak areas, Tsareena context) uses the SAME rule as the progress API
+  // and Cover a Student: everything except REJECTED debriefs counts, so a debrief still awaiting its
+  // lead counts provisionally and this page shows the same "next lesson" the volunteer was just given.
+  // (The journey chart, homework and pending badge below keep using the verified/pending split.)
+  const countingHistory: HistoryRow[] = typedHistory.filter((p) => p.verification_status !== "rejected");
 
   const baselineEnglish = baselinePositions.find((p) => p.subject === "english")?.learning_roadmap ?? null;
   const baselineMath = baselinePositions.find((p) => p.subject === "math")?.learning_roadmap ?? null;
@@ -78,7 +83,7 @@ export default async function StudentProfilePage({
     "english",
     student.grade,
     roadmap,
-    recordedHistory,
+    countingHistory,
     baselineEnglish
   );
 
@@ -86,21 +91,18 @@ export default async function StudentProfilePage({
     "math",
     student.grade,
     roadmap,
-    recordedHistory,
+    countingHistory,
     baselineMath
   );
 
-  const canUpdate =
-  user.role === "admin" ||
-  assignedVolunteers.some(
-    (v: { id: string }) => v.id === user.id
-  );
+  // Rotation: any volunteer may log a session for any active student.
+  const canUpdate = student.is_active;
 
   const canManageRoadmapPosition = user.role === "admin";
 
   const weakTopicCounts = new Map<string, number>();
 
-  for (const p of recordedHistory) {
+  for (const p of countingHistory) {
     if (
       p.english_status === "not_understood" ||
       p.english_status === "needs_help"
@@ -139,7 +141,7 @@ export default async function StudentProfilePage({
   // the student's name (the UI already legitimately knows it) — the
   // student name never crosses into a Gemini request; see
   // components/ai/TsareenaContext.ts for the sanitizer that enforces this.
-  const latestRow = recordedHistory[0];
+  const latestRow = countingHistory[0];
   const tsareenaFocusContext = {
     studentName: student.name,
     studentId: student.id,
@@ -160,9 +162,9 @@ export default async function StudentProfilePage({
     // that subject (§8 of the Tsareena spec) — see
     // resolveSubjectExistingSuggestion for why this can't just be
     // `latestRow.suggested_next_lesson`.
-    mathExistingSuggestion: resolveSubjectExistingSuggestion(recordedHistory, "math"),
-    englishExistingSuggestion: resolveSubjectExistingSuggestion(recordedHistory, "english"),
-    recentSessions: buildRecentSessionSummaries(recordedHistory, 6),
+    mathExistingSuggestion: resolveSubjectExistingSuggestion(countingHistory, "math"),
+    englishExistingSuggestion: resolveSubjectExistingSuggestion(countingHistory, "english"),
+    recentSessions: buildRecentSessionSummaries(countingHistory, 6),
   };
 
   return (
@@ -178,7 +180,7 @@ export default async function StudentProfilePage({
           href={
             user.role === "admin"
               ? "/admin/people/students"
-              : "/dashboard"
+              : "/people"
           }
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -222,9 +224,9 @@ export default async function StudentProfilePage({
 
         {canUpdate && (
           <Button asChild>
-            <Link href={`/students/${id}/update`}>
+            <Link href={`/cover/${id}`}>
               <NotebookPen className="h-4 w-4" />
-              Update Progress
+              Start session
             </Link>
           </Button>
         )}

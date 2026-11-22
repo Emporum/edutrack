@@ -107,6 +107,18 @@ insert into learning_circles (id, name, lead_admin_id) values
   ('00000000-0000-0000-0000-0000000000c2', 'Effort Test Circle Beta', '00000000-0000-0000-0000-0000000000b2')
 on conflict (id) do update set lead_admin_id = excluded.lead_admin_id;
 
+-- NOTE (migration 013): one LIVE debrief is allowed per volunteer/student/date, so every
+-- fixture row below carries its own session_date.
+-- FIXTURE FIX: stamp_progress_verification attributes a debrief to a circle (and
+-- auto-verifies a lead's own debriefs) only when the author is a MEMBER of an
+-- active circle, so each lead must be a member of their own circle. Without these
+-- rows the lead-filed fixture debriefs below get learning_circle_id = NULL and
+-- TEST K/L read empty circle leaderboards.
+insert into learning_circle_members (circle_id, volunteer_id) values
+  ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000b1'),
+  ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-0000000000b2')
+on conflict (volunteer_id) do nothing;
+
 -- NOTE ON ORDER: volunteer 0001 is deliberately kept OUT of any Learning
 -- Circle until after TESTS A-E below. stamp_progress_verification decides
 -- pending-vs-verified from the AUTHOR's circle membership AT INSERT TIME —
@@ -123,8 +135,8 @@ on conflict (id) do update set lead_admin_id = excluded.lead_admin_id;
 do $$
 begin
   begin
-    insert into progress (student_id, volunteer_id, math_topic, math_status, effort_score)
-    values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000001', 'Test topic', 'independent', 0);
+    insert into progress (student_id, volunteer_id, math_topic, math_status, effort_score, session_date)
+    values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000001', 'Test topic', 'independent', 0, teaching_today() - 20);
     raise exception 'TEST C FAILED: effort_score = 0 was accepted';
   exception
     when check_violation then
@@ -132,8 +144,8 @@ begin
   end;
 
   begin
-    insert into progress (student_id, volunteer_id, math_topic, math_status, effort_score)
-    values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000001', 'Test topic', 'independent', 11);
+    insert into progress (student_id, volunteer_id, math_topic, math_status, effort_score, session_date)
+    values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000001', 'Test topic', 'independent', 11, teaching_today() - 20);
     raise exception 'TEST D FAILED: effort_score = 11 was accepted';
   exception
     when check_violation then
@@ -143,10 +155,10 @@ end $$;
 
 -- Boundary values + NULL must all succeed (this is the row the rest of the
 -- suite reads, so it's inserted for real, not inside a caught exception).
-insert into progress (student_id, volunteer_id, math_topic, math_status, effort_score) values
-  ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000001', 'Fractions', 'independent', 1),
-  ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000001', 'Fractions', 'independent', 10),
-  ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000001', 'Fractions', 'independent', null);
+insert into progress (student_id, volunteer_id, math_topic, math_status, effort_score, session_date) values
+  ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000001', 'Fractions', 'independent', 1, teaching_today() - 1),
+  ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000001', 'Fractions', 'independent', 10, teaching_today() - 2),
+  ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000001', 'Fractions', 'independent', null, teaching_today() - 3);
 
 do $$
 declare
@@ -176,13 +188,13 @@ end $$;
 -- ----------------------------------------------------------------------------
 
 -- Circle Alpha: two verified sessions, effort 9 and 7 -> average 8.0, count 2.
-insert into progress (student_id, volunteer_id, math_topic, math_status, effort_score) values
-  ('00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000b1', 'Fractions', 'independent', 9),
-  ('00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000b1', 'Fractions', 'independent', 7);
+insert into progress (student_id, volunteer_id, math_topic, math_status, effort_score, session_date) values
+  ('00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000b1', 'Fractions', 'independent', 9, teaching_today() - 4),
+  ('00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000b1', 'Fractions', 'independent', 7, teaching_today() - 5);
 
 -- Circle Beta: one verified session, effort 10 -> average 10.0, count 1.
-insert into progress (student_id, volunteer_id, math_topic, math_status, effort_score) values
-  ('00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000b2', 'Fractions', 'independent', 10);
+insert into progress (student_id, volunteer_id, math_topic, math_status, effort_score, session_date) values
+  ('00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000b2', 'Fractions', 'independent', 10, teaching_today() - 6);
 
 do $$
 declare
@@ -225,8 +237,8 @@ on conflict (volunteer_id) do update set circle_id = excluded.circle_id;
 -- verification_status = 'pending' by stamp_progress_verification. Deliberately
 -- a low effort_score (1) so it would visibly shift Alpha's average (8.0 ->
 -- lower) if the view wrongly counted it.
-insert into progress (student_id, volunteer_id, math_topic, math_status, effort_score) values
-  ('00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-000000000001', 'Fractions', 'independent', 1);
+insert into progress (student_id, volunteer_id, math_topic, math_status, effort_score, session_date) values
+  ('00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-000000000001', 'Fractions', 'independent', 1, teaching_today() - 7);
 
 do $$
 declare
@@ -257,8 +269,8 @@ end $$;
 
 -- A second Alpha debrief, filed the same way, that we then REJECT — must
 -- also never count, distinctly from the still-pending one above.
-insert into progress (student_id, volunteer_id, math_topic, math_status, effort_score) values
-  ('00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-000000000001', 'Fractions', 'independent', 2);
+insert into progress (student_id, volunteer_id, math_topic, math_status, effort_score, session_date) values
+  ('00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-000000000001', 'Fractions', 'independent', 2, teaching_today() - 8);
 
 update progress set verification_status = 'rejected'
 where student_id = '00000000-0000-0000-0000-0000000000a3'

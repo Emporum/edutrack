@@ -149,6 +149,8 @@ export type Progress = {
    */
   effort_score: number | null;
   session_date: string;
+  /** The session this debrief belongs to (migration 013). Always set. */
+  session_id: string;
   /**
    * Whether this debrief has been recorded. Derived server-side by a
    * BEFORE INSERT trigger (see migration 008) — never accepted from the
@@ -189,6 +191,56 @@ export type StudentNeedingRevision = {
   english_double_red: boolean;
   math_double_red: boolean;
   stale: boolean;
+};
+
+export type SessionStatus = "in_progress" | "completed" | "cancelled";
+
+/**
+ * One volunteer teaching one student on one date (migration 013). The join point
+ * between attendance (volunteer + date), the debrief (a progress row) and its
+ * verification. Rules live in the database — see supabase/migrations/013_sessions.sql.
+ */
+export type Session = {
+  id: string;
+  student_id: string;
+  volunteer_id: string;
+  session_date: string;
+  status: SessionStatus;
+  created_at: string;
+  completed_at: string | null;
+  cancelled_at: string | null;
+  cancel_reason: string | null;
+};
+
+/** Derived, single state per session — what the UI should show. */
+export type SessionState =
+  | "in_progress"
+  | "awaiting_verification"
+  | "recorded"
+  | "debrief_rejected"
+  | "completed"
+  | "cancelled";
+
+export type SessionOverview = {
+  session_id: string;
+  student_id: string;
+  student_name: string;
+  volunteer_id: string;
+  volunteer_name: string;
+  session_date: string;
+  session_status: SessionStatus;
+  /** Null for volunteers viewing someone else's session — attendance is private to the volunteer and admins. */
+  attendance_status: AttendanceStatus | null;
+  progress_id: string | null;
+  debrief_status: DebriefVerificationStatus | null;
+  learning_circle_id: string | null;
+  effort_score: number | null;
+  state: SessionState;
+  counts_for_coverage: boolean;
+  created_at: string;
+  completed_at: string | null;
+  cancelled_at: string | null;
+  cancel_reason: string | null;
 };
 
 export type Attendance = {
@@ -293,6 +345,8 @@ export type EffortLeaderboardRow = {
   student_name: string;
   average_effort_score: number;
   effort_score_count: number;
+  /** Shrunk average used for ordering (see migration 012). Display `average_effort_score` as the headline number. */
+  ranking_score: number;
   learning_circle_id: string | null;
   learning_circle_name: string | null;
 };
@@ -387,6 +441,12 @@ export interface Database {
             referencedColumns: ["id"];
           },
         ];
+      };
+      sessions: {
+        Row: Session;
+        Insert: Partial<Session> & { student_id: string; volunteer_id: string };
+        Update: Partial<Session>;
+        Relationships: [];
       };
       attendance: {
         Row: Attendance;
@@ -486,6 +546,7 @@ export interface Database {
     };
     Views: {
       latest_progress: { Row: LatestProgress; Relationships: [] };
+      session_overview: { Row: SessionOverview; Relationships: [] };
       students_needing_revision: { Row: StudentNeedingRevision; Relationships: [] };
       student_effort_leaderboard: { Row: EffortLeaderboardRow; Relationships: [] };
       student_effort_leaderboard_by_circle: { Row: EffortLeaderboardRow; Relationships: [] };
@@ -498,6 +559,7 @@ export interface Database {
       subject: Subject;
       attendance_status: AttendanceStatus;
       debrief_verification_status: DebriefVerificationStatus;
+      session_status: SessionStatus;
     };
     CompositeTypes: Record<string, never>;
   };

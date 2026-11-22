@@ -33,6 +33,19 @@ export interface RoadmapPosition extends NextLessonRecommendation {
 }
 
 /**
+ * Newest session first. Orders by the date the session HAPPENED
+ * (session_date), then by when it was filed, so a back-dated entry never
+ * overtakes a genuinely later session.
+ */
+export function compareNewestFirst(
+  a: Pick<Progress, "session_date" | "created_at">,
+  b: Pick<Progress, "session_date" | "created_at">
+): number {
+  if (a.session_date !== b.session_date) return a.session_date < b.session_date ? 1 : -1;
+  return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+}
+
+/**
  * Core continuity logic: given a student's ordered roadmap for a subject and
  * their progress history, decide what should be taught next.
  *
@@ -56,7 +69,7 @@ export function recommendNextTopic(
 
   const subjectHistory = history
     .filter((p) => (subject === "english" ? p.english_topic : p.math_topic))
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+    .sort(compareNewestFirst);
 
   const lastEntry = subjectHistory[0];
 

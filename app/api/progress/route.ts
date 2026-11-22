@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { requireUserApi } from "@/lib/api/requireAuth";
-import { apiError } from "@/lib/api/errors";
+import { apiError, ApiError } from "@/lib/api/errors";
 import { progressSchema } from "@/lib/validations/progress";
 import { progressRepository } from "@/lib/repositories/progressRepository";
+import { sessionRepository } from "@/lib/repositories/sessionRepository";
 import { roadmapRepository } from "@/lib/repositories/roadmapRepository";
 import { studentRepository } from "@/lib/repositories/studentRepository";
 import { studentRoadmapPositionRepository } from "@/lib/repositories/studentRoadmapPositionRepository";
 import { resolveRoadmapPosition, validateTopicAgainstRoadmap } from "@/lib/utils/roadmapEngine";
+import type { Progress } from "@/lib/types/database";
+import { teachingToday } from "@/lib/utils/teachingCalendar";
 import { heuristicSuggestion } from "@/lib/utils/suggestionEngine";
 
 /**
@@ -50,15 +53,14 @@ export async function POST(request: Request) {
     const values = parsed.data;
 
     const student = await studentRepository.getById(supabase, values.student_id);
-    // VERIFIED history only. A debrief awaiting its Learning Circle lead is
-    // not yet a recorded fact about the student, so it must not steer where
-    // the roadmap goes next — otherwise an unverified (or later rejected)
-    // claim would silently advance the student's position. For volunteers
-    // outside any circle this is the identical set of rows as before, since
-    // their debriefs verify on insert.
+    // COUNTING history = everything except rejected debriefs. A debrief
+    // still awaiting its Learning Circle lead counts provisionally, so the
+    // next rotating volunteer always sees what was just taught; if the lead
+    // rejects it, it drops out of this set on the next read and the position
+    // self-corrects.
     const [roadmap, history] = await Promise.all([
       roadmapRepository.listByGrade(supabase, student.grade),
-      progressRepository.listVerifiedForStudent(supabase, values.student_id),
+      progressRepository.listCountingForStudent(supabase, values.student_id),
     ]);
 
     // Server-side gate: never trust the client alone (the UI's Select can be
@@ -88,6 +90,44 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: mathValidation.error }, { status: 400 });
     }
 
+    // When the debrief is attached to a session the volunteer already began (or to one
+    // whose earlier debrief was rejected), the session decides the date and must match
+    // the student. The database re-checks all of this; doing it here gives a clean 4xx
+    // and keeps the draft below dated correctly.
+    let sessionDate = values.session_date ?? teachingToday();
+    if (values.session_id) {
+      const session = await sessionRepository.getById(supabase, values.session_id);
+      if (!session) throw new ApiError(404, "Session not found.");
+      if (session.student_id !== values.student_id || session.volunteer_id !== user.id) {
+        throw new ApiError(409, "This debrief does not match the session's student and volunteer.");
+      }
+      if (session.status === "cancelled") {
+        throw new ApiError(409, "This session was cancelled; start a new session.");
+      }
+      sessionDate = session.session_date;
+    }
+
+    // The suggestion must describe what comes AFTER this session, so the
+    // session being logged has to be part of the history the engine reads.
+    // `history` was loaded before the insert; without this draft row the
+    // engine would answer from the previous session and echo back the topic
+    // that was just taught. The draft is never persisted — the real row is
+    // created below.
+    const draft = {
+      id: "draft",
+      student_id: values.student_id,
+      volunteer_id: user.id,
+      english_topic: values.english_topic || null,
+      english_status: values.english_status ?? null,
+      english_roadmap_id: englishValidation.roadmapEntryId ?? null,
+      math_topic: values.math_topic || null,
+      math_status: values.math_status ?? null,
+      math_roadmap_id: mathValidation.roadmapEntryId ?? null,
+      session_date: sessionDate,
+      created_at: new Date().toISOString(),
+    } as unknown as Progress;
+    const historyWithThisSession = [draft, ...history] as Progress[];
+
     // Resolve + suggest for each subject independently. A subject is only
     // processed at all if it was actually recorded this session (has both a
     // topic and a status) — we never generate an unnecessary AI request for
@@ -113,7 +153,7 @@ export async function POST(request: Request) {
         subject,
         student.grade,
         roadmap,
-        history,
+        historyWithThisSession,
         baseline?.learning_roadmap ?? null
       );
 

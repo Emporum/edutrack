@@ -9,7 +9,17 @@ import type {
   WeekendCoverage,
 } from "@/lib/types";
 import type { Student } from "@/lib/types/database";
-import { startOfWeek, subWeeks, format, isToday, isSaturday, previousSaturday, addDays, startOfDay, differenceInCalendarDays } from "date-fns";
+import { format } from "date-fns";
+import {
+  addCalendarDays,
+  calendarDateToLocalNoon,
+  daysBetween,
+  resolveWeekendRange,
+  startOfWeekOf,
+  teachingDateOf,
+  teachingDayStart,
+  teachingToday,
+} from "@/lib/utils/teachingCalendar";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
@@ -27,12 +37,13 @@ export const analyticsRepository = {
         // volunteer did their part today" even while it waits on its
         // Learning Circle lead — this stat measures activity, not
         // recorded learning state. See the note at the foot of this file.
-        supabase.from("progress").select("student_id, created_at").neq("verification_status", "rejected"),
+        supabase.from("progress").select("student_id, session_date").neq("verification_status", "rejected"),
         supabase.from("students_needing_revision").select("student_id"),
       ]);
 
+    const today = teachingToday();
     const updatedTodayIds = new Set(
-      (progressToday ?? []).filter((p) => isToday(new Date(p.created_at))).map((p) => p.student_id)
+      (progressToday ?? []).filter((p) => p.session_date === today).map((p) => p.student_id)
     );
 
     return {
@@ -54,7 +65,7 @@ export const analyticsRepository = {
       return { studentsAssigned: 0, studentsUpdatedThisWeek: 0, pendingUpdates: 0, studentsNeedingRevision: 0 };
     }
 
-    const weekStart = startOfWeek(new Date());
+    const weekStart = startOfWeekOf(teachingToday());
     const [{ data: progressRows }, { data: revisionRows }] = await Promise.all([
       // Activity metric — includes debriefs still awaiting verification,
       // so a volunteer isn't told they have a "pending update" for a
@@ -69,7 +80,7 @@ export const analyticsRepository = {
 
     const updatedThisWeek = new Set(
       (progressRows ?? [])
-        .filter((p) => new Date(p.created_at) >= weekStart)
+        .filter((p) => teachingDateOf(p.created_at) >= weekStart)
         .map((p) => p.student_id)
     );
 
@@ -84,23 +95,26 @@ export const analyticsRepository = {
     };
   },
 
-  async weeklyProgress(supabase: Client, weeks = 8): Promise<WeeklyProgressPoint[]> {
-    const since = subWeeks(new Date(), weeks);
+  async weeklyProgress(supabase: Client, weeks = 8, now: Date = new Date()): Promise<WeeklyProgressPoint[]> {
+    // Weeks (Sunday-start) and the day each debrief was filed are taken in the teaching
+    // calendar, so a debrief filed just after midnight IST lands in the right week.
+    const currentWeekStart = startOfWeekOf(teachingToday(now));
+    const firstWeekStart = addCalendarDays(currentWeekStart, -7 * (weeks - 1));
     const { data, error } = await supabase
       .from("progress")
       .select("created_at")
       .neq("verification_status", "rejected")
-      .gte("created_at", since.toISOString());
+      .gte("created_at", teachingDayStart(firstWeekStart).toISOString());
     if (error) throw error;
 
+    const label = (weekStart: string) => format(calendarDateToLocalNoon(weekStart), "MMM d");
     const buckets = new Map<string, number>();
     for (let i = weeks - 1; i >= 0; i--) {
-      const weekLabel = format(startOfWeek(subWeeks(new Date(), i)), "MMM d");
-      buckets.set(weekLabel, 0);
+      buckets.set(label(addCalendarDays(currentWeekStart, -7 * i)), 0);
     }
     for (const row of data ?? []) {
-      const label = format(startOfWeek(new Date(row.created_at)), "MMM d");
-      if (buckets.has(label)) buckets.set(label, (buckets.get(label) ?? 0) + 1);
+      const key = label(startOfWeekOf(teachingDateOf(row.created_at)));
+      if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + 1);
     }
     return Array.from(buckets.entries()).map(([week, updates]) => ({ week, updates }));
   },
@@ -176,7 +190,7 @@ export const analyticsRepository = {
       .filter((v) => assignedVolunteerIds.has(v.id))
       .map((v) => {
         const last = lastUpdateByVolunteer.get(v.id);
-        const daysSince = last ? differenceInCalendarDays(new Date(), new Date(last)) : Infinity;
+        const daysSince = last ? daysBetween(teachingDateOf(last), teachingToday()) : Infinity;
         return { id: v.id, name: displayName(v), daysSinceUpdate: daysSince };
       })
       .filter((v) => v.daysSinceUpdate >= days);
@@ -188,29 +202,23 @@ export const analyticsRepository = {
    * sessions, so "coverage" for a weekend is the operational health metric —
    * a volunteer no-show or a missed update shows up here immediately.
    * `referenceSaturday` (ISO "YYYY-MM-DD") lets the admin page navigate
-   * prev/next; defaults to the most recent Saturday on/before today.
+   * prev/next; defaults to the most recent Saturday on/before today in the teaching calendar (Asia/Kolkata).
    */
-  async weekendCoverage(supabase: Client, referenceSaturday?: string): Promise<WeekendCoverage> {
-    const today = new Date();
-    const base = referenceSaturday
-      ? new Date(`${referenceSaturday}T00:00:00`)
-      : isSaturday(today)
-        ? today
-        : previousSaturday(today);
-    const weekendStart = startOfDay(base);
-    const weekendEnd = addDays(weekendStart, 1);
-    const rangeEndExclusive = addDays(weekendEnd, 1);
+  async weekendCoverage(supabase: Client, referenceSaturday?: string, now: Date = new Date()): Promise<WeekendCoverage> {
+    const { start: weekendStart, end: weekendEnd } = resolveWeekendRange(referenceSaturday, now);
 
     const [{ data: students }, { data: progressRows }] = await Promise.all([
       supabase.from("students").select("id, name, grade, photo_url").eq("is_active", true).order("name"),
       supabase
         .from("progress")
-        .select("student_id, created_at")
+        .select("student_id, session_date")
         // Operational coverage: did the session happen and get written
-        // up? A debrief awaiting verification still answers yes.
+        // up? A debrief awaiting verification still answers yes. Keyed on
+        // the date the session HAPPENED, so late write-ups land in the
+        // right weekend.
         .neq("verification_status", "rejected")
-        .gte("created_at", weekendStart.toISOString())
-        .lt("created_at", rangeEndExclusive.toISOString()),
+        .gte("session_date", weekendStart)
+        .lte("session_date", weekendEnd),
     ]);
 
     const updatedIds = new Set((progressRows ?? []).map((p) => p.student_id));
@@ -225,8 +233,8 @@ export const analyticsRepository = {
     const total = all.length;
 
     return {
-      weekendStart: format(weekendStart, "yyyy-MM-dd"),
-      weekendEnd: format(weekendEnd, "yyyy-MM-dd"),
+      weekendStart,
+      weekendEnd,
       totalActiveStudents: total,
       updatedCount: updatedStudents.length,
       missingCount: missingStudents.length,

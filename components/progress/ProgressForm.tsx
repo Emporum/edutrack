@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { motion } from "framer-motion";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,14 +19,36 @@ import { EffortScorePicker } from "@/components/progress/EffortScorePicker";
 import { SubjectObservationsFields } from "@/components/progress/SubjectObservationsFields";
 import { SessionQualityFields } from "@/components/progress/SessionQualityFields";
 import { progressSchema, type ProgressFormValues } from "@/lib/validations/progress";
-import { useProgress } from "@/hooks/useProgress";
+import { useProgress, type SubmitProgressResult } from "@/hooks/useProgress";
+import { buildDebriefPayload } from "@/lib/cover/debriefPayload";
 import { useTsareenaStore } from "@/store/useTsareenaStore";
 import type { LearningRoadmapEntry, Student, Subject } from "@/lib/types/database";
 import type { SessionObservations, SubjectSessionObservations } from "@/lib/types/sessionObservations";
 
-export function ProgressForm({ student, roadmap }: { student: Student; roadmap: LearningRoadmapEntry[] }) {
+export type ProgressFormProps = {
+  student: Student;
+  roadmap: LearningRoadmapEntry[];
+  /** Attach the debrief to this session (one begun earlier, or one whose debrief was rejected). */
+  sessionId?: string;
+  /** Show only these subjects (Cover a Student lets the volunteer pick). Default: both. */
+  subjects?: Subject[];
+  /** Keep unsaved work in sessionStorage under this key (survives a reload/back-navigation); cleared once saved. */
+  draftKey?: string;
+  /** When given, the parent decides what happens after a successful save (the built-in "saved" screen and redirect are skipped). */
+  onSaved?: (result: SubmitProgressResult) => void;
+  /** Where Cancel goes (default: back). */
+  onCancel?: () => void;
+};
+
+const DRAFT_PREFIX = "edutrack:draft:";
+
+export function ProgressForm({ student, roadmap, sessionId, subjects, draftKey, onSaved, onCancel }: ProgressFormProps) {
   const router = useRouter();
   const { submitProgress, isSubmitting } = useProgress();
+  const showEnglish = !subjects || subjects.includes("english");
+  const showMath = !subjects || subjects.includes("math");
+  // Blocks a second submit in the same tick, before React has re-rendered `isSubmitting`.
+  const submittingRef = useRef(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [mathSuggestion, setMathSuggestion] = useState<string | null>(null);
   const [englishSuggestion, setEnglishSuggestion] = useState<string | null>(null);
@@ -39,11 +61,48 @@ export function ProgressForm({ student, roadmap }: { student: Student; roadmap: 
     handleSubmit,
     setValue,
     watch,
+    reset,
     formState: { errors },
   } = useForm<ProgressFormValues>({
     resolver: zodResolver(progressSchema),
-    defaultValues: { student_id: student.id },
+    defaultValues: { student_id: student.id, ...(sessionId ? { session_id: sessionId } : {}) },
   });
+
+  // Unsaved-work protection: restore a draft once on mount, then save changes (debounced).
+  // sessionStorage (not localStorage): it survives reloads and back-navigation but is cleared when the
+  // tab closes, so notes about a student are not left behind on a shared device.
+  const storageKey = draftKey ? `${DRAFT_PREFIX}${draftKey}` : null;
+  useEffect(() => {
+    if (!storageKey) return;
+    try {
+      const raw = window.sessionStorage.getItem(storageKey);
+      const saved = raw ? JSON.parse(raw) : null;
+      if (saved && typeof saved === "object" && !Array.isArray(saved)) {
+        reset({ ...saved, student_id: student.id, ...(sessionId ? { session_id: sessionId } : {}) });
+      }
+    } catch {
+      /* unreadable draft: start clean */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey]);
+  useEffect(() => {
+    if (!storageKey) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const subscription = watch((values) => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        try {
+          window.sessionStorage.setItem(storageKey, JSON.stringify(values));
+        } catch {
+          /* storage full or blocked: drafts are best-effort */
+        }
+      }, 400);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      subscription.unsubscribe();
+    };
+  }, [storageKey, watch]);
 
   // Mirrors RoadmapPositionControl's grade+subject-filtered, order_index-sorted
   // dropdown pattern, so volunteers pick the exact roadmap topic instead of
@@ -87,7 +146,26 @@ export function ProgressForm({ student, roadmap }: { student: Student; roadmap: 
   const notifyEvent = useTsareenaStore((s) => s.notifyEvent);
 
   async function onSubmit(values: ProgressFormValues) {
-    const result = await submitProgress(values);
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    let result: SubmitProgressResult;
+    try {
+      result = await submitProgress(buildDebriefPayload(values, sessionId));
+    } catch {
+      submittingRef.current = false;
+      return; // useProgress already showed the error; the form (and its draft) stay as they were
+    }
+    if (storageKey) {
+      try {
+        window.sessionStorage.removeItem(storageKey);
+      } catch {
+        /* ignore */
+      }
+    }
+    if (onSaved) {
+      onSaved(result);
+      return;
+    }
     setMathSuggestion(result.mathSuggestion ?? null);
     setEnglishSuggestion(result.englishSuggestion ?? null);
     setPendingCircle(
@@ -211,7 +289,8 @@ export function ProgressForm({ student, roadmap }: { student: Student; roadmap: 
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className={showEnglish && showMath ? "grid gap-4 md:grid-cols-2" : "grid gap-4"}>
+        {showEnglish && (
         <Card>
           <CardHeader>
             <CardTitle>English</CardTitle>
@@ -221,7 +300,7 @@ export function ProgressForm({ student, roadmap }: { student: Student; roadmap: 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="english_topic">English taught</Label>
               {topicsBySubject.english.length > 0 ? (
-                <Select onValueChange={(v) => handleTopicSelect("english", v)}>
+                <Select value={watch("english_roadmap_id") ?? ""} onValueChange={(v) => handleTopicSelect("english", v)}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select topic from roadmap" />
                   </SelectTrigger>
@@ -260,7 +339,8 @@ export function ProgressForm({ student, roadmap }: { student: Student; roadmap: 
             </Disclosure>
           </CardContent>
         </Card>
-
+        )}
+        {showMath && (
         <Card>
           <CardHeader>
             <CardTitle>Math</CardTitle>
@@ -270,7 +350,7 @@ export function ProgressForm({ student, roadmap }: { student: Student; roadmap: 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="math_topic">Math taught</Label>
               {topicsBySubject.math.length > 0 ? (
-                <Select onValueChange={(v) => handleTopicSelect("math", v)}>
+                <Select value={watch("math_roadmap_id") ?? ""} onValueChange={(v) => handleTopicSelect("math", v)}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select topic from roadmap" />
                   </SelectTrigger>
@@ -309,8 +389,8 @@ export function ProgressForm({ student, roadmap }: { student: Student; roadmap: 
             </Disclosure>
           </CardContent>
         </Card>
+        )}
       </div>
-
       {errors.english_topic && (
         <p className="text-sm text-destructive">{errors.english_topic.message}</p>
       )}
@@ -348,7 +428,7 @@ export function ProgressForm({ student, roadmap }: { student: Student; roadmap: 
       </Card>
 
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={() => router.back()}>
+        <Button type="button" variant="outline" onClick={() => (onCancel ? onCancel() : router.back())}>
           Cancel
         </Button>
         <Button type="submit" disabled={isSubmitting}>

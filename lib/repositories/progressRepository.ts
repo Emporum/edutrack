@@ -36,13 +36,32 @@ export const progressRepository = {
     return data ?? [];
   },
 
-  /** Verified-only history — the subset that counts. */
+  /**
+   * History that COUNTS for continuity: everything except rejected debriefs.
+   * A pending debrief counts provisionally (the next volunteer must see what
+   * was just taught); if its lead rejects it later, it drops out here on the
+   * next read. Ordered by when the session happened, not when it was typed up.
+   */
+  async listCountingForStudent(supabase: Client, studentId: string) {
+    const { data, error } = await supabase
+      .from("progress")
+      .select(`*, ${AUTHOR}`)
+      .eq("student_id", studentId)
+      .neq("verification_status", "rejected")
+      .order("session_date", { ascending: false })
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return data ?? [];
+  },
+
+  /** Verified-only history — used where only reviewed facts may count (effort). */
   async listVerifiedForStudent(supabase: Client, studentId: string) {
     const { data, error } = await supabase
       .from("progress")
       .select(`*, ${AUTHOR}`)
       .eq("student_id", studentId)
       .eq("verification_status", "verified")
+      .order("session_date", { ascending: false })
       .order("created_at", { ascending: false });
     if (error) throw error;
     return data ?? [];
@@ -99,6 +118,8 @@ export const progressRepository = {
       notes: values.notes || null,
       suggested_next_lesson: values.suggested_next_lesson || null,
       effort_score: values.effort_score ?? null,
+      ...(values.session_date ? { session_date: values.session_date } : {}),
+      ...(values.session_id ? { session_id: values.session_id } : {}),
       session_observations:
         values.session_observations && Object.keys(values.session_observations).length > 0
           ? (values.session_observations as Database["public"]["Tables"]["progress"]["Insert"]["session_observations"])

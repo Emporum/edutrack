@@ -3,8 +3,10 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { TabNav } from "@/components/shared/TabNav";
 
 const tabs = [
+  { href: "/admin/reports-coverage/analytics", label: "Analytics" },
   { href: "/admin/reports-coverage/coverage", label: "Coverage" },
   { href: "/admin/reports-coverage/alerts", label: "Alerts" },
+  { href: "/admin/reports-coverage/effort", label: "Effort" },
   { href: "/admin/reports-coverage/exports", label: "Exports" },
 ];
 
@@ -13,7 +15,7 @@ export default async function ReportsCoverageLayout({ children }: { children: Re
 
   return (
     <div className="flex flex-col gap-0">
-      <PageHeader title="Reports & Coverage" />
+      <PageHeader title="Reports" />
       <TabNav items={tabs} />
       {children}
     </div>

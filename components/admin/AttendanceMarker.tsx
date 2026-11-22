@@ -1,5 +1,6 @@
 "use client";
 
+import { teachingToday } from "@/lib/utils/teachingCalendar";
 import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
 import { CalendarCheck, Check, X, Clock, ShieldOff, Loader2 } from "lucide-react";
@@ -19,8 +20,22 @@ const STATUS_OPTIONS: { value: AttendanceStatus; label: string; icon: typeof Che
   { value: "excused", label: "Excused", icon: ShieldOff, className: "data-[active=true]:bg-secondary data-[active=true]:text-foreground data-[active=true]:border-border" },
 ];
 
+/** Today in the teaching calendar (Asia/Kolkata) — not the browser's zone, not UTC. */
 function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+  return teachingToday();
+}
+
+/** Server rule violations (e.g. "cannot mark absent on a teaching day") carry a human-readable message. */
+async function serverMessage(res: Response, fallback: string): Promise<string> {
+  if (res.status === 409 || res.status === 403) {
+    try {
+      const body = (await res.json()) as { error?: string };
+      if (body.error) return body.error;
+    } catch {
+      /* fall through */
+    }
+  }
+  return fallback;
 }
 
 export function AttendanceMarker({ volunteers }: { volunteers: Volunteer[] }) {
@@ -61,10 +76,10 @@ export function AttendanceMarker({ volunteers }: { volunteers: Volunteer[] }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ volunteer_id: volunteerId, session_date: date, status }),
       });
-      if (!res.ok) throw new Error();
-    } catch {
+      if (!res.ok) throw new Error(await serverMessage(res, "Failed to save attendance"));
+    } catch (e) {
       setRecords((r) => ({ ...r, [volunteerId]: prev as AttendanceStatus }));
-      toast.error("Failed to save attendance");
+      toast.error(e instanceof Error && e.message ? e.message : "Failed to save attendance");
     } finally {
       setSavingId(null);
     }
@@ -82,13 +97,13 @@ export function AttendanceMarker({ volunteers }: { volunteers: Volunteer[] }) {
           status: "present",
         }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) throw new Error(await serverMessage(res, "Failed to bulk mark attendance"));
       const map: Record<string, AttendanceStatus> = {};
       for (const v of volunteers) map[v.id] = "present";
       setRecords(map);
       toast.success("Marked everyone present");
-    } catch {
-      toast.error("Failed to bulk mark attendance");
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : "Failed to bulk mark attendance");
     } finally {
       setBulkSaving(false);
     }

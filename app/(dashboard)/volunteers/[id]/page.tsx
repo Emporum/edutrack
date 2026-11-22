@@ -66,7 +66,7 @@ export default async function VolunteerProfilePage({ params }: { params: Promise
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <Button asChild variant="ghost" size="sm" className="w-fit">
-        <Link href={user.role === "admin" ? "/admin/people/volunteers" : "/dashboard"}>
+        <Link href={user.role === "admin" ? "/admin/people/volunteers" : "/people"}>
           <ArrowLeft className="h-4 w-4" /> Back
         </Link>
       </Button>

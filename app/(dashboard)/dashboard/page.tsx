@@ -4,6 +4,8 @@ import { studentRepository } from "@/lib/repositories/studentRepository";
 import { progressRepository } from "@/lib/repositories/progressRepository";
 import { analyticsRepository } from "@/lib/repositories/analyticsRepository";
 import { attendanceRepository } from "@/lib/repositories/attendanceRepository";
+import { todayRepository } from "@/lib/repositories/todayRepository";
+import { VolunteerToday } from "@/components/today/VolunteerToday";
 import { StatStrip } from "@/components/dashboard/StatCard";
 import { StudentCard } from "@/components/dashboard/StudentCard";
 import { RecentActivity } from "@/components/dashboard/RecentActivity";
@@ -30,12 +32,14 @@ export default async function VolunteerDashboardPage() {
     revisionRows,
     allLatestProgress,
     attendanceSummary,
+    todayData,
   ] = await Promise.all([
     studentRepository.list(supabase, { volunteerId: user.id }),
     analyticsRepository.dashboardStats(supabase, user.id),
     progressRepository.needingRevision(supabase),
     progressRepository.latestForAllStudents(supabase),
     attendanceRepository.summaryForVolunteer(supabase, user.id),
+    todayRepository.forVolunteer(supabase, user.id),
   ]);
 
   const typedStudents = (students ?? []) as Student[];
@@ -107,7 +111,13 @@ export default async function VolunteerDashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="font-display text-xl font-semibold">Dashboard</h1>
+      <VolunteerToday
+        today={todayData.today}
+        attendanceToday={todayData.attendanceToday}
+        todays={todayData.todays}
+        needsAction={todayData.needsAction}
+        volunteerId={user.id}
+      />
 
       <StatStrip
         stats={[

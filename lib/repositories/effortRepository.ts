@@ -27,10 +27,10 @@ export const effortRepository = {
    * grouping in Postgres (see supabase/migrations/011_effort_score.sql), so
    * either way this is exactly one query, never one query per student.
    *
-   * Ranking: average effort DESC, then sessions-rated DESC (a student with
-   * more ratings backing the same average outranks one with very few — see
-   * the feature spec's ranking rules). Never falls back to academic
-   * performance/status as a tiebreaker.
+   * Ranking: ranking_score DESC (average shrunk toward the program-wide
+   * average with a prior weight of 3 sessions — migration 012 — so one
+   * 10/10 can't outrank a long consistent record), then raw average, then
+   * sessions-rated. Never falls back to academic performance/status.
    */
   async leaderboard(supabase: Client, circleId?: string): Promise<EffortLeaderboardRow[]> {
     if (circleId) {
@@ -38,6 +38,7 @@ export const effortRepository = {
         .from("student_effort_leaderboard_by_circle")
         .select("*")
         .eq("learning_circle_id", circleId)
+        .order("ranking_score", { ascending: false })
         .order("average_effort_score", { ascending: false })
         .order("effort_score_count", { ascending: false });
       if (error) throw error;
@@ -47,7 +48,8 @@ export const effortRepository = {
     const { data, error } = await supabase
       .from("student_effort_leaderboard")
       .select("*")
-      .order("average_effort_score", { ascending: false })
+      .order("ranking_score", { ascending: false })
+        .order("average_effort_score", { ascending: false })
       .order("effort_score_count", { ascending: false });
     if (error) throw error;
     return data ?? [];

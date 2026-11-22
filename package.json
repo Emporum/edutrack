@@ -2,7 +2,7 @@
   "name": "edutrack",
   "version": "1.0.0",
   "private": true,
-  "description": "Volunteer Learning Management System for NGO tutoring programs — continuity tracking across volunteers.",
+  "description": "Volunteer Learning Management System for NGO tutoring programs \u2014 continuity tracking across volunteers.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -10,7 +10,13 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "seed": "tsx scripts/seed.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "tsx scripts/check-engine.ts && tsx scripts/check-api.ts && tsx scripts/check-dates.ts && tsx scripts/check-session-repository.ts && tsx scripts/check-navigation.ts && tsx scripts/check-cover.ts && bash scripts/run-tz-tests.sh && bash scripts/check-no-raw-dates.sh",
+    "test:db": "bash scripts/run-db-tests.sh",
+    "test:upgrade": "bash scripts/run-upgrade-test.sh",
+    "test:concurrency": "bash scripts/run-concurrency-tests.sh",
+    "test:tz": "bash scripts/run-tz-tests.sh",
+    "test:ui-logic": "tsx scripts/check-navigation.ts && tsx scripts/check-cover.ts"
   },
   "dependencies": {
     "@fontsource/manrope": "^5.3.0",

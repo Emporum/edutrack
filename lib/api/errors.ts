@@ -18,6 +18,29 @@ export class ApiError extends Error {
 }
 
 /**
+ * Database business-rule violations (attendance conflicts, duplicate debriefs, date
+ * window, status machine…) are raised by triggers in migration 013 with the hint
+ * "edutrack_rule" and a human-readable message written for volunteers. Only those are
+ * surfaced to the client; any other database error stays an opaque 500. Also maps the
+ * partial unique index that guarantees one live debrief per session.
+ */
+export function asBusinessRuleError(error: unknown): { status: number; message: string } | null {
+  if (!error || typeof error !== "object") return null;
+  const e = error as { code?: string; message?: string; hint?: string; details?: string; notFound?: boolean };
+  if (e.notFound && e.message) return { status: 404, message: e.message };
+  if (e.code === "23505" && (e.message ?? "").includes("uq_progress_one_live_debrief_per_session")) {
+    return { status: 409, message: "This session already has a debrief awaiting or past verification." };
+  }
+  if (e.code === "23505" && (e.message ?? "").includes("uq_sessions_open")) {
+    return { status: 409, message: "You already have an open session for this student today." };
+  }
+  if (e.hint !== "edutrack_rule" || !e.message) return null;
+  const status =
+    e.code === "42501" ? 403 : e.code === "P0002" ? 404 : e.code === "23505" || e.code === "23514" || e.code === "40001" ? 409 : 400;
+  return { status, message: e.message };
+}
+
+/**
  * Converts any error thrown inside a route handler into the right
  * NextResponse. Route handlers should wrap their entire body in
  * try { ... } catch (error) { return apiError(error); } — including the
@@ -41,6 +64,10 @@ export function apiError(error: unknown): NextResponse {
       { error: error.issues[0]?.message ?? "Invalid input" },
       { status: 400 }
     );
+  }
+  const rule = asBusinessRuleError(error);
+  if (rule) {
+    return NextResponse.json({ error: rule.message }, { status: rule.status });
   }
   console.error("[api] unhandled error:", error);
   return NextResponse.json({ error: "Something went wrong" }, { status: 500 });

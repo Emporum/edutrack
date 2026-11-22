@@ -9,8 +9,7 @@ import type { SearchResultItem } from "@/lib/types";
 /**
  * GET /api/search?q=
  * Global search across student name, grade, and (admin-only) volunteer name.
- * Volunteers only ever see their own assigned students — same visibility rule
- * as the dashboard.
+ * Any active student is searchable by any volunteer (weekend rotation).
  */
 export async function GET(request: Request) {
   try {
@@ -51,17 +50,9 @@ export async function GET(request: Request) {
       ? studentQuery.or(`name.ilike.%${q}%,grade.eq.${numericGrade}`)
       : studentQuery.ilike("name", `%${q}%`);
 
-    if (user.role !== "admin") {
-      const { data: assignmentRows } = await supabase
-        .from("assignments")
-        .select("student_id")
-        .eq("volunteer_id", user.id);
-      const assignedIds = (assignmentRows ?? []).map((a) => a.student_id);
-      if (assignedIds.length === 0) {
-        return NextResponse.json({ results: [] });
-      }
-      studentQuery = studentQuery.in("id", assignedIds);
-    }
+    // Volunteers rotate on weekends and may cover any student, so student
+    // search is not scoped to assignments (every authenticated user can
+    // already read every student's history under RLS).
 
     const { data: students } = await studentQuery;
     for (const s of students ?? []) {

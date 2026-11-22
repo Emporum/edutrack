@@ -214,7 +214,7 @@ A database trigger (`handle_new_auth_user`) automatically creates their `volunte
 |---|---|---|
 | View own assigned students | ✅ | ✅ (all students) |
 | View any student's full history | ✅ (read-only context) | ✅ |
-| Log a progress update | ✅ (only for assigned students) | ✅ (any student) |
+| Log a progress update | ✅ (any active student — weekend rotation) | ✅ (any student) |
 | Edit an already-logged debrief | ❌ | ✅ |
 | Add / edit / remove students | ❌ | ✅ |
 | Assign volunteers to students | ❌ | ✅ |
@@ -327,3 +327,25 @@ EduTrack also ships an optional, personality-driven assistant called **Tsareena*
 ## License
 
 Built for internal NGO use. Adapt freely.
+
+
+## Sessions, tests and upgrading (workflow Phase 1)
+
+A **session** is one volunteer teaching one student on one date. It ties together attendance, the debrief and verification — see `supabase/migrations/013_sessions.sql` for the rules, all enforced in the database.
+
+| Command | What it checks |
+| --- | --- |
+| `npm test` | Roadmap engine + API validation/error-mapping checks (no database needed) |
+| `npm run test:concurrency` | Races several real database connections on the same student/volunteer/date (also part of `test:db`) |
+| `npm run test:db` | `schema.sql` plus every `supabase/tests/*.sql` against a throwaway local Postgres (needs a local Postgres reachable as user `postgres`; uses `supabase/tests/harness/supabase_stub.sql` in place of Supabase auth) |
+| `npm run test:upgrade` | Applies migrations 012 + 013 + 014 + 015 to a database holding legacy data and proves nothing was changed or lost |
+
+**Upgrading an existing project:** run `012_workflow_logic_fixes.sql`, `013_sessions.sql`, `014_session_integrity.sql`, then `015_teaching_calendar.sql` in the Supabase SQL editor (each is one transaction and is safe to re-run). Do not also run `schema.sql` on an existing project; it is for fresh installs.
+
+### Teaching calendar (timezone)
+
+EduTrack's calendar is **Asia/Kolkata**. Never derive a calendar date from UTC, the browser/server zone or the database session zone. In the app use `lib/utils/teachingCalendar.ts` (`teachingToday()`, `teachingDateOf()`, `addCalendarDays()`…); in SQL use `teaching_today()` / `teaching_date_of(ts)`. `npm run test:tz` runs the boundary tests under several process timezones and `scripts/check-no-raw-dates.sh` (part of `npm test`) fails if raw date logic is reintroduced.
+
+### Navigation and Cover a Student
+
+Everyone sees four sections — **Today, People, Curriculum, Reports** — defined once in `lib/navigation.ts` (roles differ only in where a section leads). A route must be claimed by a section; `scripts/check-navigation.ts` fails if a page is orphaned or an admin page loses its `requireAdmin` guard. **Cover a Student** (`/cover`) is how a volunteer teaches any active student: it reuses the sessions API, `ProgressForm` and the progress API, so every database rule (attendance, one live debrief, date window) still applies. `npm run test:ui-logic` runs the navigation and Cover suites without a database.

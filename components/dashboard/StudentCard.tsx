@@ -85,7 +85,7 @@ export function StudentCard({ data, index = 0 }: { data: StudentWithProgress; in
               </Link>
             </Button>
             <Button asChild size="sm" className="flex-1">
-              <Link href={`/students/${student.id}/update`}>
+              <Link href={`/cover/${student.id}`}>
                 <NotebookPen className="h-3.5 w-3.5" /> Update
               </Link>
             </Button>

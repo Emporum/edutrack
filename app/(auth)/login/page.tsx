@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { AuthFrame } from "@/components/layout/AuthFrame";
+import { landingPathForRole } from "@/lib/navigation";
 
 function LoginForm() {
   const router = useRouter();
@@ -82,7 +83,7 @@ function LoginForm() {
         .eq("id", user.id)
         .single();
 
-      destination = profile?.role === "admin" ? "/admin" : "/dashboard";
+      destination = landingPathForRole(profile?.role);
     }
 
     setIsLoading(false);

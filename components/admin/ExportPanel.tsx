@@ -1,5 +1,6 @@
 "use client";
 
+import { teachingToday } from "@/lib/utils/teachingCalendar";
 import { useState } from "react";
 import { toast } from "sonner";
 import { FileDown, FileSpreadsheet, FileText, Loader2 } from "lucide-react";
@@ -34,11 +35,6 @@ async function downloadBlob(url: string, filename: string): Promise<{ downloaded
   return { downloaded: true };
 }
 
-/** ISO "YYYY-MM-DD" for a given Date, in local time. */
-function toIsoDate(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 export function ExportPanel() {
   const [type, setType] = useState<"students" | "progress" | "attendance">("students");
   const [attendanceView, setAttendanceView] = useState<"summary" | "detailed">("summary");
@@ -51,9 +47,10 @@ export function ExportPanel() {
     // Default to month-to-date the first time someone picks Attendance, so
     // they land on a populated register instead of two empty required dates.
     if (value === "attendance" && !from && !to) {
-      const now = new Date();
-      setFrom(toIsoDate(new Date(now.getFullYear(), now.getMonth(), 1)));
-      setTo(toIsoDate(now));
+      // Month-to-date in the teaching calendar (Asia/Kolkata), not the browser's zone.
+      const today = teachingToday();
+      setFrom(`${today.slice(0, 8)}01`);
+      setTo(today);
     }
   }
 

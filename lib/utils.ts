@@ -1,3 +1,4 @@
+import { addCalendarDays, teachingToday } from "@/lib/utils/teachingCalendar";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import type { UnderstandingStatus } from "@/lib/types/database";
@@ -44,11 +45,11 @@ export function isBirthdayUpcoming(dateOfBirth: string, windowDays = 7, referenc
   const [, monthStr, dayStr] = dateOfBirth.split("-");
   const birthMonth = Number(monthStr);
   const birthDay = Number(dayStr);
-  const today = new Date(Date.UTC(referenceDate.getUTCFullYear(), referenceDate.getUTCMonth(), referenceDate.getUTCDate()));
+  // "Today" is the teaching-calendar day (Asia/Kolkata), not the UTC day.
+  const today = teachingToday(referenceDate);
   for (let i = 0; i < windowDays; i++) {
-    const d = new Date(today);
-    d.setUTCDate(d.getUTCDate() + i);
-    if (d.getUTCMonth() + 1 === birthMonth && d.getUTCDate() === birthDay) return true;
+    const [, m, d] = addCalendarDays(today, i).split("-").map(Number) as [number, number, number];
+    if (m === birthMonth && d === birthDay) return true;
   }
   return false;
 }

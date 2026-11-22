@@ -106,6 +106,10 @@ end $$;
 -- ----------------------------------------------------------------------------
 reset role;
 set local role service_role;
+-- Claims set by earlier tests persist across `reset role`; a service_role session
+-- must not still carry an `authenticated` JWT, or role-escalation guards (correctly)
+-- treat the setup writes below as coming from that user.
+set local "request.jwt.claims" to '{"role": "service_role"}';
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-000000000103', 'test-purge-volunteer@example.com'),

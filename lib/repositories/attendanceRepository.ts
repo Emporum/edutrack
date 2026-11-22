@@ -47,6 +47,18 @@ export const attendanceRepository = {
     return data ?? [];
   },
 
+  /** One volunteer's attendance status for one date (null = not marked). RLS: a volunteer sees only their own; admins any. */
+  async statusFor(supabase: Client, volunteerId: string, sessionDate: string) {
+    const { data, error } = await supabase
+      .from("attendance")
+      .select("status")
+      .eq("volunteer_id", volunteerId)
+      .eq("session_date", sessionDate)
+      .maybeSingle();
+    if (error) throw error;
+    return (data?.status ?? null) as import("@/lib/types/database").AttendanceStatus | null;
+  },
+
   /** Full history for one volunteer — used for their own pie chart. */
   async listForVolunteer(supabase: Client, volunteerId: string, limit = 200) {
     const { data, error } = await supabase

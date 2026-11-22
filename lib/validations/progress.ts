@@ -1,9 +1,18 @@
 import { z } from "zod";
 import { sessionObservationsSchema } from "@/lib/validations/sessionObservations";
+import { sessionDateSchema } from "@/lib/validations/session";
 
 export const progressSchema = z
   .object({
     student_id: z.string().uuid(),
+    // Optional: attach this debrief to a session the volunteer already began (or to a
+    // session whose earlier debrief was rejected). When omitted, the database finds or
+    // creates the session for this student/volunteer/date.
+    session_id: z.string().uuid().optional(),
+    // When the session actually happened. Optional (defaults to today in the
+    // database); may be back-dated up to 14 days, never in the future. The
+    // roadmap engine, coverage and revision flags all key off this date.
+    session_date: sessionDateSchema.optional(),
     english_topic: z.string().max(200).optional().or(z.literal("")),
     english_status: z.enum(["independent", "needs_help", "not_understood"]).optional(),
     // Set by ProgressForm when the topic came from the roadmap-backed Select

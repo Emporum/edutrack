@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Check, X, GraduationCap } from "lucide-react";
-import { format, parseISO, addDays, isAfter } from "date-fns";
+import { format, parseISO } from "date-fns";
+import { addCalendarDays, teachingToday } from "@/lib/utils/teachingCalendar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -17,11 +18,12 @@ export function CoverageBoard({ coverage }: { coverage: WeekendCoverage }) {
   const start = parseISO(coverage.weekendStart);
   const end = parseISO(coverage.weekendEnd);
   const label = `${format(start, "MMM d")}\u2013${format(end, "d, yyyy")}`;
-  const canGoNext = !isAfter(addDays(start, 7), new Date());
+  // The next weekend is reachable once its Saturday has arrived in the teaching calendar.
+  const canGoNext = addCalendarDays(coverage.weekendStart, 7) <= teachingToday();
 
   function navigate(deltaWeeks: -1 | 1) {
     setIsPending(true);
-    const next = format(addDays(start, deltaWeeks * 7), "yyyy-MM-dd");
+    const next = addCalendarDays(coverage.weekendStart, deltaWeeks * 7);
     router.push(`/admin/reports-coverage/coverage?weekend=${next}`);
   }
 

@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { AuthFrame } from "@/components/layout/AuthFrame";
+import { landingPathForRole } from "@/lib/navigation";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -70,7 +71,7 @@ export default function ResetPasswordPage() {
 
     setIsLoading(false);
     toast.success("Password reset.");
-    router.push(profile?.role === "admin" ? "/admin" : "/dashboard");
+    router.push(landingPathForRole(profile?.role));
     router.refresh();
   }
 

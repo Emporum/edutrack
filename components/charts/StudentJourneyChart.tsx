@@ -2,6 +2,7 @@
 
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { format } from "date-fns";
+import { calendarDateToLocalNoon, teachingDateOf } from "@/lib/utils/teachingCalendar";
 import type { Progress } from "@/lib/types/database";
 
 const STATUS_SCORE: Record<string, number> = { not_understood: 1, needs_help: 2, independent: 3 };
@@ -13,7 +14,7 @@ export function StudentJourneyChart({ history, subject }: { history: Progress[];
     .slice()
     .reverse()
     .map((p) => ({
-      date: format(new Date(p.created_at), "MMM d"),
+      date: format(calendarDateToLocalNoon(teachingDateOf(p.created_at)), "MMM d"),
       score: STATUS_SCORE[(subject === "english" ? p.english_status : p.math_status) as string] ?? 2,
       topic: subject === "english" ? p.english_topic : p.math_topic,
     }));

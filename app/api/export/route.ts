@@ -1,3 +1,4 @@
+import { formatTeachingLocaleDate } from "@/lib/utils/teachingCalendar";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdminApi } from "@/lib/api/requireAuth";
@@ -98,7 +99,7 @@ async function handleExport(request: Request) {
       "English Level": s.english_level,
       "Math Level": s.math_level,
       Active: s.is_active ? "Yes" : "No",
-      "Added On": new Date(s.created_at).toLocaleDateString(),
+      "Added On": formatTeachingLocaleDate(s.created_at),
     }));
   } else if (type === "attendance") {
     // `from`/`to` are guaranteed defined here (checked above).
@@ -219,7 +220,7 @@ async function handleExport(request: Request) {
       .limit(1000);
     if (error) throw error;
     rows = (data ?? []).map((row) => ({
-      Date: new Date(row.created_at).toLocaleDateString(),
+      Date: formatTeachingLocaleDate(row.created_at),
       Student: row.students?.name ?? "",
       Volunteer: row.volunteers?.name ?? "",
       "English Topic": row.english_topic ?? "",
