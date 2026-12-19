@@ -79,10 +79,25 @@ select 'TEST 4 (cross-volunteer update)' as test, name from volunteers where id 
 set local role authenticated;
 set local "request.jwt.claims" to '{"sub": "00000000-0000-0000-0000-000000000002", "role": "authenticated"}';
 
+-- CHANGED BY MIGRATION 016 (product decision): roles are changed only by the CHAPTER LEADER (or
+-- the service role). A center leader -- what "admin" means here -- keeps every other management
+-- right but can no longer promote or demote. See chapter_center_isolation_test.sql section 13
+-- for the chapter-leader side of this rule.
+do $$
+begin
+  update volunteers set role = 'admin' where id = '00000000-0000-0000-0000-000000000001';
+  raise exception 'TEST 5 FAILED: a center leader was able to promote a volunteer';
+exception when insufficient_privilege then
+  raise notice 'TEST 5 PASSED: a center leader cannot promote (only the chapter leader can)';
+end $$;
+-- put the fixture in the state the remaining tests expect (promotion done by the service role)
+reset role;
+set local role service_role;
 update volunteers set role = 'admin' where id = '00000000-0000-0000-0000-000000000001';
-select 'TEST 5 (admin promotes volunteer)' as test, role from volunteers where id = '00000000-0000-0000-0000-000000000001';
--- Expect: role = 'admin' — admins retain full write access via
--- "volunteers_admin_write" + the trigger's is_admin() bypass.
+select 'TEST 5 (promotion by service role)' as test, role from volunteers where id = '00000000-0000-0000-0000-000000000001';
+reset role;
+set local role authenticated;
+set local "request.jwt.claims" to '{"sub": "00000000-0000-0000-0000-000000000002", "role": "authenticated"}';
 
 -- ----------------------------------------------------------------------------
 -- TEST 6: admin CAN deactivate a volunteer.

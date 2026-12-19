@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased — Chapters and centers]
+
+### Added
+- **Chapter -> centers -> leaders, volunteers, students** (migration `016_chapters_and_centers.sql`, `docs/CHAPTERS_AND_CENTERS.md`). A new **Chapter Leader** (one per chapter, also holding every center-level power) creates and oversees centers; each center has several leaders, its own volunteers and students, and **complete data independence** enforced by Row Level Security, composite foreign keys and triggers (not by the UI). Existing data is migrated into one renamable "Default Chapter / Default Center" without rewriting a single row; no chapter leader is invented (`assign_chapter_leader(...)`).
+- **Chapter section** (chapter leader only): dashboard with chapter-wide totals and per-center performance, centers list and detail (details, leaders, people, deactivate, "open workspace"), settings (chapter name and **class structure**), and a **center switcher** that scopes every existing screen and report to one center (or the whole chapter).
+- **Class structure** per chapter: Mathematics and English on the same day (today's behaviour) or on separate days with a weekday each. Cover a Student defaults to the scheduled subject (never blocks a choice); a slim banner shows the schedule; `teaching_subjects(center, date)`.
+- API: `/api/chapter`, `/api/chapter/active-center`, `/api/centers`, `/api/centers/[id]`, `/api/centers/[id]/leaders`.
+
+### Changed
+- Only the chapter leader can promote/demote (make center leaders) and edit the shared curriculum. Center leaders keep every other management right over their own center.
+- The invite flow places the invitee in a center; student and Learning Circle creation require a selected center for a chapter leader with several centers (never a guessed one).
+- Avatar storage and the "read my own attendance" policy are center-scoped.
+
+### Security
+- Regression audit fixed: a center leader could ban (via the service role) a volunteer of another center, could deactivate/edit the chapter leader's account, and could overwrite any user's avatar. See the audit report in the docs.
+
+### Tests
+- `supabase/tests/chapter_center_isolation_test.sql` (164), `supabase/tests/rls_structure_audit_test.sql` (13), upgrade checks (+17), `scripts/check-chapter.ts` (103), `scripts/run-chapter-integration.sh` (42, real repository code over HTTP against real RLS; needs a PostgREST binary), navigation (+3). All previous suites pass unchanged except one assertion in `volunteer_privilege_escalation_test.sql` that encoded the old "any admin can promote" rule.
+
 ## [Unreleased — Stage 2: navigation + Cover a Student]
 
 ### Added

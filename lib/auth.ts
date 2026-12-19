@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { AuthUser } from "@/lib/types";
 import { displayName } from "@/lib/utils";
+import { loadOrgContext } from "@/lib/orgContext";
 
 /**
  * Resolves the current authenticated user's profile row (role, name, etc).
@@ -43,6 +44,7 @@ export async function requireUser(): Promise<AuthUser> {
     email: profile.email,
     role: profile.role,
     avatarUrl: profile.avatar_url,
+    org: await loadOrgContext(supabase),
   };
 }
 
@@ -50,5 +52,16 @@ export async function requireUser(): Promise<AuthUser> {
 export async function requireAdmin(): Promise<AuthUser> {
   const user = await requireUser();
   if (user.role !== "admin") redirect("/dashboard");
+  return user;
+}
+
+/**
+ * Like requireAdmin, but only the chapter leader gets through; everyone else (center leaders
+ * included) is sent to the workspace they already have. The database enforces the same boundary
+ * (RLS + the chapter operations); this only decides what to render.
+ */
+export async function requireChapterLeader(): Promise<AuthUser> {
+  const user = await requireUser();
+  if (!user.org.isChapterLeader) redirect(user.role === "admin" ? "/admin/today" : "/dashboard");
   return user;
 }

@@ -53,6 +53,9 @@ export const volunteerInviteSchema = z.object({
   email: z.string().email("Enter a valid email address"),
   phone: z.string().max(30).optional().or(z.literal("")),
   role: z.enum(["admin", "volunteer"]).optional(),
+  // Chapter leader only: the center to place the invitee in (a center leader's invitees always join
+  // their own center; for a chapter leader it defaults to the center selected in the top bar).
+  centerId: z.string().uuid().optional(),
 });
 
 export type VolunteerInviteValues = z.infer<typeof volunteerInviteSchema>;

@@ -85,4 +85,26 @@ export interface AuthUser {
   email: string;
   role: import("./database").UserRole;
   avatarUrl: string | null;
+  /** Where this user sits in the organisation (migration 016). See lib/orgContext.ts. */
+  org: OrgContext;
+}
+
+/**
+ * The organisation context of the signed-in user, from the database's `my_org_context()`:
+ * everyone belongs to one center of one chapter; one person per chapter is its CHAPTER LEADER
+ * (also an admin, holding every center-level power in every center of the chapter).
+ */
+export interface OrgContext {
+  centerId: string | null;
+  centerName: string | null;
+  chapterId: string | null;
+  chapterName: string | null;
+  isChapterLeader: boolean;
+  /** Chapter leader only: the center currently selected in the top bar (null = the whole chapter). */
+  activeCenterId: string | null;
+  activeCenterName: string | null;
+  chapterCenterCount: number;
+  classStructure: import("./database").ClassStructure;
+  mathWeekday: number | null;
+  englishWeekday: number | null;
 }

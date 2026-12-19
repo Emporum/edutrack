@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { requireAdminApi, requireUserApi } from "@/lib/api/requireAuth";
-import { apiError } from "@/lib/api/errors";
+import { requireAdminApi, requireUserApi, requireWorkingCenter } from "@/lib/api/requireAuth";
+import { ApiError, apiError } from "@/lib/api/errors";
+import { chapterRepository } from "@/lib/repositories/chapterRepository";
 import { volunteerInviteSchema } from "@/lib/validations/roadmap";
 import { volunteerRepository } from "@/lib/repositories/volunteerRepository";
 import { getSiteUrl } from "@/lib/utils/getSiteUrl";
@@ -24,7 +25,8 @@ export async function GET() {
 }
 
 /**
- * POST /api/volunteers — admin only. Invites a volunteer via Supabase Auth
+ * POST /api/volunteers — admin only (a center leader invites into their own center; the chapter
+ * leader into any center of the chapter, and is the only one who can invite a center leader). Invites a volunteer via Supabase Auth
  * (magic link) and creates their `volunteers` profile row. Requires the
  * SUPABASE_SERVICE_ROLE_KEY env var to call the admin invite API, and
  * NEXT_PUBLIC_SITE_URL (in any environment running on Vercel) so the
@@ -33,14 +35,36 @@ export async function GET() {
  */
 export async function POST(request: Request) {
   try {
-    await requireAdminApi();
+    const caller = await requireAdminApi();
     const body = await request.json();
 
     const parsed = volunteerInviteSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
     }
-    const { name, email, phone, role } = parsed.data;
+    const { name, email, phone, role, centerId: requestedCenterId } = parsed.data;
+
+    // Roles: only the chapter leader creates center leaders (a center leader invites volunteers).
+    if (role === "admin" && !caller.org.isChapterLeader) {
+      throw new ApiError(403, "Only the chapter leader can invite a center leader");
+    }
+
+    // Which center the invitee joins. Never taken on trust from the request for a center leader.
+    let targetCenterId: string | null;
+    if (caller.org.isChapterLeader) {
+      const chosen = requestedCenterId ?? requireWorkingCenter(caller);
+      const centers = await chapterRepository.listCenterStats(await createClient());
+      targetCenterId = chosen ?? (centers.length === 1 ? (centers[0]?.center_id ?? null) : null);
+      // RLS only lists the chapter's own centers, so this also rejects another chapter's center.
+      if (!targetCenterId || !centers.some((c) => c.center_id === targetCenterId)) {
+        throw new ApiError(400, "Choose one of your chapter's centers for this person");
+      }
+    } else {
+      if (requestedCenterId && requestedCenterId !== caller.org.centerId) {
+        throw new ApiError(403, "You can only invite people into your own center");
+      }
+      targetCenterId = caller.org.centerId;
+    }
 
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!serviceKey) {
@@ -78,7 +102,10 @@ export async function POST(request: Request) {
     });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-    await admin.from("volunteers").update({ phone: phone || null, role: role ?? "volunteer" }).eq("id", data.user.id);
+    await admin
+      .from("volunteers")
+      .update({ phone: phone || null, role: role ?? "volunteer", ...(targetCenterId ? { center_id: targetCenterId } : {}) })
+      .eq("id", data.user.id);
 
     return NextResponse.json({ volunteer: data.user }, { status: 201 });
   } catch (error) {

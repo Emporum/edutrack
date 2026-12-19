@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, CalendarDays, UserPlus, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, BookOpen, Building2, CalendarDays, UserPlus, Users, type LucideIcon } from "lucide-react";
 
 /**
  * The four sections every user sees, in this order. Roles differ only in WHERE a section leads
@@ -13,7 +13,7 @@ import { BarChart3, BookOpen, CalendarDays, UserPlus, Users, type LucideIcon } f
  * Existing routes are NOT removed: each one is claimed by exactly one section through `matches`
  * so deep links, bookmarks and the legacy redirects keep working and the right tab lights up.
  */
-export type NavSectionId = "today" | "people" | "curriculum" | "reports";
+export type NavSectionId = "chapter" | "today" | "people" | "curriculum" | "reports";
 
 export type NavItem = {
   id: NavSectionId;
@@ -76,6 +76,25 @@ export function getNavForRole(role: string): NavItem[] {
   return role === "admin" ? adminNav : volunteerNav;
 }
 
+/**
+ * The chapter leader's own section (migration 016): the chapter dashboard, centers, leaders and
+ * class structure. It is ADDED to the existing admin sections — everything a leader already has
+ * stays exactly where it was — and is shown to the chapter leader only.
+ */
+export const chapterNavItem: NavItem = {
+  id: "chapter",
+  href: "/chapter",
+  label: "Chapter",
+  icon: Building2,
+  matches: ["/chapter"],
+};
+
+/** Navigation for a signed-in user: the role's sections, plus "Chapter" in front for the chapter leader. */
+export function getNavForUser(user: { role: string; org?: { isChapterLeader?: boolean } | null }): NavItem[] {
+  const base = getNavForRole(user.role);
+  return user.org?.isChapterLeader === true && user.role === "admin" ? [chapterNavItem, ...base] : base;
+}
+
 function matchesPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
 }
@@ -113,4 +132,9 @@ export function isNavItemActive(items: readonly NavItem[], item: NavItem, pathna
 /** Where a user should land after signing in. */
 export function landingPathForRole(role: string | null | undefined): string {
   return role === "admin" ? "/admin/today" : "/dashboard";
+}
+
+/** Like landingPathForRole, but the chapter leader lands on the chapter dashboard. */
+export function landingPathForUser(role: string | null | undefined, isChapterLeader: boolean): string {
+  return isChapterLeader && role === "admin" ? "/chapter" : landingPathForRole(role);
 }

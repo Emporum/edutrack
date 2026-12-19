@@ -1,8 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/auth";
 import { volunteerRepository } from "@/lib/repositories/volunteerRepository";
 import { VolunteersTable } from "@/components/admin/VolunteersTable";
 
 export default async function AdminPeopleVolunteersPage() {
+  const user = await requireAdmin();
   const supabase = await createClient();
 
   const [volunteers, assignments] = await Promise.all([
@@ -25,6 +27,7 @@ export default async function AdminPeopleVolunteersPage() {
     <VolunteersTable
       initialVolunteers={volunteers}
       studentCounts={studentCounts}
+      canManageRoles={user.org.isChapterLeader}
     />
   );
 }

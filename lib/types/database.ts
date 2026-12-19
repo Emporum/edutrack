@@ -20,6 +20,14 @@ export type Subject = "english" | "math";
 export type AttendanceStatus = "present" | "absent" | "late" | "excused";
 
 /**
+ * How a chapter schedules its subjects (migration 016). `same_day`: Mathematics and English are
+ * both taught on every class day (the behaviour before centers existed). `separate_days`: each
+ * subject has its own weekday (`math_weekday` / `english_weekday`, 0 = Sunday ... 6 = Saturday).
+ * Chapter-wide: it applies to every center of the chapter.
+ */
+export type ClassStructure = "same_day" | "separate_days";
+
+/**
  * Lifecycle of a class debrief (a `progress` row).
  *
  * - `verified` — recorded. Counts toward `latest_progress`,
@@ -52,6 +60,10 @@ export type Volunteer = {
   teaching_interests: string | null;
   fun_fact: string | null;
   created_at: string;
+  /** The one center this user belongs to (null until placed in a center — such a user sees nothing). */
+  center_id: string | null;
+  /** Chapter leader only: the center they are currently viewing (null = the whole chapter). */
+  active_center_id: string | null;
 };
 
 /**
@@ -94,6 +106,8 @@ export type Student = {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  /** The center this record belongs to (migration 016). Set by the database from the record's parent; never moves. */
+  center_id: string;
 };
 
 export type Assignment = {
@@ -102,6 +116,8 @@ export type Assignment = {
   volunteer_id: string;
   assigned_by: string | null;
   assigned_at: string;
+  /** The center this record belongs to (migration 016). Set by the database from the record's parent; never moves. */
+  center_id: string;
 };
 
 export type LearningRoadmapEntry = {
@@ -177,6 +193,8 @@ export type Progress = {
   edited_by: string | null;
   edited_at: string | null;
   created_at: string;
+  /** The center this record belongs to (migration 016). Set by the database from the record's parent; never moves. */
+  center_id: string;
 };
 
 export type LatestProgress = Progress & {
@@ -210,6 +228,8 @@ export type Session = {
   completed_at: string | null;
   cancelled_at: string | null;
   cancel_reason: string | null;
+  /** The center this record belongs to (migration 016). Set by the database from the record's parent; never moves. */
+  center_id: string;
 };
 
 /** Derived, single state per session — what the UI should show. */
@@ -252,6 +272,8 @@ export type Attendance = {
   marked_by: string | null;
   created_at: string;
   updated_at: string;
+  /** The center this record belongs to (migration 016). Set by the database from the record's parent; never moves. */
+  center_id: string;
 };
 
 /**
@@ -271,6 +293,8 @@ export type StudentRoadmapPosition = {
   set_by: string | null;
   created_at: string;
   updated_at: string;
+  /** The center this record belongs to (migration 016). Set by the database from the record's parent; never moves. */
+  center_id: string;
 };
 
 export type StudentRoadmapPositionWithTopic = StudentRoadmapPosition & {
@@ -292,6 +316,8 @@ export type LearningCircle = {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  /** The center this record belongs to (migration 016). Set by the database from the record's parent; never moves. */
+  center_id: string;
 };
 
 export type LearningCircleMember = {
@@ -300,6 +326,8 @@ export type LearningCircleMember = {
   volunteer_id: string;
   added_by: string | null;
   added_at: string;
+  /** The center this record belongs to (migration 016). Set by the database from the record's parent; never moves. */
+  center_id: string;
 };
 
 /** A membership row joined to the volunteer it points at, for list UIs. */
@@ -351,9 +379,107 @@ export type EffortLeaderboardRow = {
   learning_circle_name: string | null;
 };
 
+export type Chapter = {
+  id: string;
+  name: string;
+  class_structure: ClassStructure;
+  /** 0 = Sunday ... 6 = Saturday. Set only when class_structure is "separate_days". */
+  math_weekday: number | null;
+  english_weekday: number | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Center = {
+  id: string;
+  chapter_id: string;
+  name: string;
+  address: string | null;
+  description: string | null;
+  contact_phone: string | null;
+  contact_email: string | null;
+  is_active: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ChapterLeaderRow = {
+  chapter_id: string;
+  user_id: string;
+  assigned_at: string;
+};
+
+/** One row of chapter_center_stats(): a center with its headline numbers for the last 30 teaching days. */
+export type CenterStats = {
+  center_id: string;
+  chapter_id: string;
+  name: string;
+  address: string | null;
+  description: string | null;
+  contact_phone: string | null;
+  contact_email: string | null;
+  is_active: boolean;
+  created_at: string;
+  active_students: number;
+  active_volunteers: number;
+  center_leaders: number;
+  sessions_30d: number;
+  debriefs_30d: number;
+  avg_effort_30d: number | null;
+  attendance_marked_30d: number;
+  attendance_present_30d: number;
+  pending_verifications: number;
+  last_session_date: string | null;
+};
+
+/** One row of center_people(): a member of a center, for leader management. */
+export type CenterPerson = {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  is_active: boolean;
+  is_chapter_leader: boolean;
+};
+
+/** The single row of my_org_context(): where the signed-in user sits in the organisation. */
+export type OrgContextRow = {
+  center_id: string | null;
+  center_name: string | null;
+  chapter_id: string | null;
+  chapter_name: string | null;
+  is_chapter_leader: boolean;
+  active_center_id: string | null;
+  active_center_name: string | null;
+  chapter_center_count: number;
+  class_structure: ClassStructure | null;
+  math_weekday: number | null;
+  english_weekday: number | null;
+};
+
 export interface Database {
   public: {
     Tables: {
+      chapters: {
+        Row: Chapter;
+        Insert: Partial<Chapter> & { name: string };
+        Update: Partial<Chapter>;
+        Relationships: [];
+      };
+      centers: {
+        Row: Center;
+        Insert: Partial<Center> & { chapter_id: string; name: string };
+        Update: Partial<Center>;
+        Relationships: [];
+      };
+      chapter_leaders: {
+        Row: ChapterLeaderRow;
+        Insert: Partial<ChapterLeaderRow> & { chapter_id: string; user_id: string };
+        Update: Partial<ChapterLeaderRow>;
+        Relationships: [];
+      };
       volunteers: {
         Row: Volunteer;
         Insert: Partial<Volunteer> & { id: string; name: string; email: string };
@@ -551,12 +677,37 @@ export interface Database {
       student_effort_leaderboard: { Row: EffortLeaderboardRow; Relationships: [] };
       student_effort_leaderboard_by_circle: { Row: EffortLeaderboardRow; Relationships: [] };
     };
-    Functions: Record<string, never>;
+    Functions: {
+      create_center: {
+        Args: {
+          p_name: string;
+          p_address?: string | null;
+          p_description?: string | null;
+          p_contact_phone?: string | null;
+          p_contact_email?: string | null;
+          p_chapter_id?: string | null;
+        };
+        Returns: string;
+      };
+      assign_center_leader: { Args: { p_user: string; p_center: string }; Returns: undefined };
+      remove_center_leader: { Args: { p_user: string; p_center: string }; Returns: undefined };
+      assign_chapter_leader: { Args: { p_chapter: string; p_user: string }; Returns: undefined };
+      set_class_structure: {
+        Args: { p_structure: ClassStructure; p_math_weekday?: number | null; p_english_weekday?: number | null };
+        Returns: undefined;
+      };
+      set_active_center: { Args: { p_center?: string | null }; Returns: undefined };
+      chapter_center_stats: { Args: Record<string, never>; Returns: CenterStats[] };
+      center_people: { Args: { p_center: string }; Returns: CenterPerson[] };
+      my_org_context: { Args: Record<string, never>; Returns: OrgContextRow[] };
+      teaching_subjects: { Args: { p_center: string; p_date: string }; Returns: Subject[] | null };
+    };
     Enums: {
       user_role: UserRole;
       proficiency_level: ProficiencyLevel;
       understanding_status: UnderstandingStatus;
       subject: Subject;
+      class_structure: ClassStructure;
       attendance_status: AttendanceStatus;
       debrief_verification_status: DebriefVerificationStatus;
       session_status: SessionStatus;

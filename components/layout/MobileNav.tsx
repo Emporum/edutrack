@@ -3,7 +3,7 @@
 import * as React from "react";
 import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
-import { getNavForRole } from "@/lib/navigation";
+import { getNavForUser } from "@/lib/navigation";
 import { NavList } from "@/components/layout/NavList";
 import { Button } from "@/components/ui/button";
 import { Wordmark } from "@/components/brand/Wordmark";
@@ -13,7 +13,7 @@ import type { AuthUser } from "@/lib/types";
 export function MobileNav({ user }: { user: AuthUser }) {
   const pathname = usePathname();
   const [open, setOpen] = React.useState(false);
-  const items = getNavForRole(user.role);
+  const items = getNavForUser(user);
 
   // Close the drawer automatically whenever the route changes.
   React.useEffect(() => {

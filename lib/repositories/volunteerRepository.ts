@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/api/errors";
 import { createClient } from "@/lib/supabase/server";
 import type { VolunteerFormValues } from "@/lib/validations/roadmap";
 import { normalizeProfilePatch } from "@/lib/validations/volunteerProfile";
@@ -77,8 +78,12 @@ export const volunteerRepository = {
   },
 
   async deactivate(supabase: Client, id: string) {
-    const { error } = await supabase.from("volunteers").update({ is_active: false }).eq("id", id);
+    const { data, error } = await supabase.from("volunteers").update({ is_active: false }).eq("id", id).select("id");
     if (error) throw error;
+    // Row Level Security makes a person outside the caller's center(s) invisible, so an update that
+    // matched nothing means "not yours". Reporting success here would let the caller go on to ban that
+    // person's login with the service role (see app/api/volunteers/[id]).
+    if (!data || data.length === 0) throw new ApiError(404, "Volunteer not found");
   },
 
   async studentsPerVolunteer(supabase: Client) {

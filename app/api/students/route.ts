@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { requireAdminApi, requireUserApi } from "@/lib/api/requireAuth";
+import { requireAdminApi, requireUserApi, requireWorkingCenter } from "@/lib/api/requireAuth";
 import { apiError } from "@/lib/api/errors";
 import { studentSchema } from "@/lib/validations/student";
 import { studentRepository } from "@/lib/repositories/studentRepository";
@@ -30,7 +30,9 @@ export async function GET(request: Request) {
 /** POST /api/students — admin only. */
 export async function POST(request: Request) {
   try {
-    await requireAdminApi();
+    // A chapter leader must have selected the center the student belongs to (a center leader's own
+    // center is implicit); the database then files the student there. See requireWorkingCenter().
+    requireWorkingCenter(await requireAdminApi());
     const supabase = await createClient();
     const body = await request.json();
 

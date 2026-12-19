@@ -21,7 +21,16 @@ import { volunteerSchema, type VolunteerFormValues } from "@/lib/validations/roa
 import { initials, displayName, isBirthdayUpcoming } from "@/lib/utils";
 import type { Volunteer } from "@/lib/types/database";
 
-export function VolunteersTable({ initialVolunteers, studentCounts }: { initialVolunteers: Volunteer[]; studentCounts: Record<string, number> }) {
+export function VolunteersTable({
+  initialVolunteers,
+  studentCounts,
+  canManageRoles = false,
+}: {
+  initialVolunteers: Volunteer[];
+  studentCounts: Record<string, number>;
+  /** Only the chapter leader may make or remove a center leader (migration 016); everything else about a center's volunteers stays with its leaders. */
+  canManageRoles?: boolean;
+}) {
   const [volunteers, setVolunteers] = useState(initialVolunteers);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -156,9 +165,11 @@ export function VolunteersTable({ initialVolunteers, studentCounts }: { initialV
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => toggleRole(v)}>
-                        <ShieldCheck className="h-4 w-4" /> {v.role === "admin" ? "Make volunteer" : "Make admin"}
-                      </DropdownMenuItem>
+                      {canManageRoles && (
+                        <DropdownMenuItem onClick={() => toggleRole(v)}>
+                          <ShieldCheck className="h-4 w-4" /> {v.role === "admin" ? "Make volunteer" : "Make admin"}
+                        </DropdownMenuItem>
+                      )}
                       {v.is_active ? (
                         <DropdownMenuItem onClick={() => setDeactivateTarget(v)} className="text-destructive focus:text-destructive">
                           <UserX className="h-4 w-4" /> Deactivate
@@ -217,16 +228,18 @@ export function VolunteersTable({ initialVolunteers, studentCounts }: { initialV
               <Label htmlFor="phone">Phone (optional)</Label>
               <Input id="phone" {...register("phone")} placeholder="+91 98765 43210" />
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>Role</Label>
-              <Select value={watch("role")} onValueChange={(v) => setValue("role", v as VolunteerFormValues["role"])}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="volunteer">Volunteer</SelectItem>
-                  <SelectItem value="admin">Admin</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            {canManageRoles && (
+              <div className="flex flex-col gap-1.5">
+                <Label>Role</Label>
+                <Select value={watch("role")} onValueChange={(v) => setValue("role", v as VolunteerFormValues["role"])}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="volunteer">Volunteer</SelectItem>
+                    <SelectItem value="admin">Center leader</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>Cancel</Button>
               <Button type="submit" disabled={isSaving}>

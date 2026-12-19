@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { AuthUser } from "@/lib/types";
 import { displayName } from "@/lib/utils";
 import { ApiError } from "@/lib/api/errors";
+import { loadOrgContext } from "@/lib/orgContext";
 
 /**
  * API-route equivalents of lib/auth.ts's requireUser()/requireAdmin().
@@ -60,6 +61,7 @@ export async function requireUserApi(): Promise<AuthUser> {
     email: profile.email,
     role: profile.role,
     avatarUrl: profile.avatar_url,
+    org: await loadOrgContext(supabase),
   };
 }
 
@@ -68,4 +70,28 @@ export async function requireAdminApi(): Promise<AuthUser> {
   const user = await requireUserApi();
   if (user.role !== "admin") throw new ApiError(403, "Admins only");
   return user;
+}
+
+/** Throws a 403 ApiError unless the caller is the chapter leader of their chapter. */
+export async function requireChapterLeaderApi(): Promise<AuthUser> {
+  const user = await requireUserApi();
+  if (!user.org.isChapterLeader) throw new ApiError(403, "Only the chapter leader can do this");
+  return user;
+}
+
+/**
+ * For operations that create a record inside a center (a student, a Learning Circle, an invited
+ * volunteer). A center leader's records go in their own center automatically. A chapter leader
+ * works across centers, so when the chapter has more than one center they must say which one by
+ * selecting it first; otherwise the record would land in a guessed center. Returns the center id
+ * the new record will be created in (null while the chapter has a single center, where the
+ * database itself resolves it).
+ */
+export function requireWorkingCenter(user: AuthUser): string | null {
+  if (!user.org.isChapterLeader) return user.org.centerId;
+  if (user.org.activeCenterId) return user.org.activeCenterId;
+  if (user.org.chapterCenterCount > 1) {
+    throw new ApiError(400, "Select a center in the top bar first, so this is added to the right center.");
+  }
+  return null;
 }

@@ -34,11 +34,21 @@ export type CoverAction =
   | { type: "submit_ok" }
   | { type: "submit_failed"; message: string };
 
-export function initialCoverState(init: { openSessionId?: string | null; resubmitSessionId?: string | null }): CoverState {
+export function initialCoverState(init: {
+  openSessionId?: string | null;
+  resubmitSessionId?: string | null;
+  /**
+   * The subjects the chapter schedules for today (class structure, migration 016). When exactly one
+   * subject is scheduled it is the one pre-selected; otherwise (both, none, or not provided) both
+   * are, exactly as before. It only sets the DEFAULT: the volunteer can still choose any subject.
+   */
+  scheduledSubjects?: Subject[];
+}): CoverState {
   const sessionId = init.openSessionId ?? init.resubmitSessionId ?? null;
+  const scheduled = init.scheduledSubjects ?? [];
   return {
     phase: sessionId ? "in_progress" : "choose",
-    subjects: ["english", "math"],
+    subjects: scheduled.length === 1 ? [...scheduled] : ["english", "math"],
     sessionId,
     continued: !!init.openSessionId,
     resubmitting: !init.openSessionId && !!init.resubmitSessionId,

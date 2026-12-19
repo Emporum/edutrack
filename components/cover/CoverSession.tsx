@@ -45,6 +45,8 @@ export function CoverSession({
   regularTutors,
   todayHref,
   today,
+  scheduledSubjects,
+  classStructureNote,
 }: {
   student: Pick<Student, "id" | "name" | "grade" | "english_level" | "math_level" | "photo_url">;
   roadmap: LearningRoadmapEntry[];
@@ -54,6 +56,10 @@ export function CoverSession({
   regularTutors: string[];
   todayHref: string;
   today: string;
+  /** Subjects the chapter schedules today (class structure). Sets the default selection only. */
+  scheduledSubjects?: Subject[];
+  /** One plain line about the chapter's class structure, shown only when classes are on separate days. */
+  classStructureNote?: string | null;
 }) {
   const router = useRouter();
   const [state, dispatch] = useReducer(
@@ -61,6 +67,7 @@ export function CoverSession({
     initialCoverState({
       openSessionId: entry.kind === "continue" ? entry.sessionId : null,
       resubmitSessionId: entry.kind === "resubmit" ? entry.sessionId : null,
+      scheduledSubjects,
     })
   );
   const [saved, setSaved] = useState<SubmitProgressResult | null>(null);
@@ -219,6 +226,7 @@ export function CoverSession({
               What will you teach?
             </h2>
             <p className="text-sm text-muted-foreground">Choose one or both subjects. You can see where {student.name.split(" ")[0]} is in each.</p>
+            {classStructureNote && <p className="mt-1 text-xs text-muted-foreground">{classStructureNote}</p>}
           </div>
           <div className="grid gap-3 sm:grid-cols-2" role="group" aria-labelledby="subjects-heading">
             {SUBJECTS.map((subject) => {

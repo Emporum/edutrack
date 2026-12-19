@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NavList } from "../components/layout/NavList";
 import { Sidebar } from "../components/layout/Sidebar";
 import { MobileNav } from "../components/layout/MobileNav";
-import { adminNav, volunteerNav, getActiveNavItem, getNavForRole, landingPathForRole, COVER_STUDENT_ACTION } from "../lib/navigation";
+import { adminNav, volunteerNav, chapterNavItem, getActiveNavItem, getNavForRole, landingPathForRole, COVER_STUDENT_ACTION } from "../lib/navigation";
 
 let fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -68,9 +68,16 @@ const routes = pages(root).map((r) => (r === "/" ? "/" : r.replace(/\/$/, "")));
 for (const r of ["/cover", "/cover/sample-id", "/people", "/curriculum", "/admin/today", "/admin/reports-coverage/analytics", "/admin/reports-coverage/effort"]) {
   eq(`route exists on disk: ${r}`, routes.includes(r), true);
 }
-const adminOrphans = routes.filter((r) => section(adminNav, r) === null);
+// The chapter leader's section (migration 016) is separate from the role navs above: /chapter/* is claimed by the
+// Chapter item (shown to the chapter leader only), never by an admin or volunteer section.
+const isChapterRoute = (r: string) => r === "/chapter" || r.startsWith("/chapter/");
+const chapterRoutes = routes.filter(isChapterRoute);
+eq("the chapter pages exist on disk", chapterRoutes.length >= 4, true);
+eq("every /chapter route is claimed by the Chapter nav item", chapterRoutes.filter((r) => getActiveNavItem([chapterNavItem], r) === null), []);
+eq("no /chapter route is claimed by an admin or volunteer section", chapterRoutes.filter((r) => section(adminNav, r) !== null || section(volunteerNav, r) !== null), []);
+const adminOrphans = routes.filter((r) => !isChapterRoute(r) && section(adminNav, r) === null);
 eq("no dashboard route is orphaned from the ADMIN navigation", adminOrphans, []);
-const nonAdmin = routes.filter((r) => !r.startsWith("/admin"));
+const nonAdmin = routes.filter((r) => !r.startsWith("/admin") && !isChapterRoute(r));
 eq("no non-admin route is orphaned from the VOLUNTEER navigation", nonAdmin.filter((r) => section(volunteerNav, r) === null), []);
 
 // ---- 4. Every admin page is guarded (own requireAdmin, an ancestor layout's, or is a pure redirect/alias)

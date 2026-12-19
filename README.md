@@ -233,6 +233,12 @@ A volunteer who isn't in a Learning Circle behaves exactly as the table above sa
 a circle adds exactly one restriction: their debriefs sit as `pending` until their circle's lead
 admin verifies them (see below) — it doesn't change what they themselves can see or do.
 
+## Chapters and centers
+
+A **chapter** can run several independently managed **centers**. One person is the chapter's **Chapter Leader** (the highest authority in the chapter, also holding every center-level power); each center has one or more **center leaders** (the existing "admin" role, scoped to their center), its own volunteers and its own students. Every center's data is isolated by Row Level Security -- a center cannot read or change another's -- and the chapter leader oversees all centers from the **Chapter** section (dashboard, centers, leaders, class structure). The class structure (Mathematics and English on the same day, or on separate days with a weekday each) is a chapter-wide setting chosen by the chapter leader.
+
+Volunteers keep the experience they already know. After applying `supabase/migrations/016_chapters_and_centers.sql`, name the chapter leader once (`select assign_chapter_leader('<default chapter id>', '<user id>');`). Architecture, permission matrix, rollout runbook, test results and the regression audit are in [`docs/CHAPTERS_AND_CENTERS.md`](docs/CHAPTERS_AND_CENTERS.md).
+
 ## Volunteer attendance
 
 Leaders (admins) mark attendance from **Admin → Attendance**: pick a session date, then tap Present / Late / Absent / Excused per volunteer, or use "Mark all present" for a quick pass. Each save is an upsert keyed on `(volunteer_id, session_date)`, so re-marking the same day just updates the existing record instead of creating duplicates.

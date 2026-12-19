@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { landingPathForRole } from "@/lib/navigation";
+import { landingPathForRole, landingPathForUser } from "@/lib/navigation";
 
 export default async function RootPage() {
   const supabase = await createClient();
@@ -11,5 +11,6 @@ export default async function RootPage() {
   if (!user) redirect("/login");
 
   const { data: profile } = await supabase.from("volunteers").select("role").eq("id", user.id).single();
-  redirect(landingPathForRole(profile?.role));
+  const { data: leaderRow } = await supabase.from("chapter_leaders").select("user_id").eq("user_id", user.id).maybeSingle();
+  redirect(leaderRow ? landingPathForUser(profile?.role, true) : landingPathForRole(profile?.role));
 }

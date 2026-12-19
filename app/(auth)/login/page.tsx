@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { AuthFrame } from "@/components/layout/AuthFrame";
-import { landingPathForRole } from "@/lib/navigation";
+import { landingPathForRole, landingPathForUser } from "@/lib/navigation";
 
 function LoginForm() {
   const router = useRouter();
@@ -83,7 +83,10 @@ function LoginForm() {
         .eq("id", user.id)
         .single();
 
-      destination = landingPathForRole(profile?.role);
+      // The chapter leader (one row in chapter_leaders) lands on the chapter dashboard. If that lookup
+      // fails for any reason, everyone falls back to exactly the landing they had before.
+      const { data: leaderRow } = await supabase.from("chapter_leaders").select("user_id").eq("user_id", user.id).maybeSingle();
+      destination = leaderRow ? landingPathForUser(profile?.role, true) : landingPathForRole(profile?.role);
     }
 
     setIsLoading(false);
